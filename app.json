@@ -28,7 +28,13 @@
       "expo-sharing",
       "@react-native-community/datetimepicker",
       "expo-font",
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Allow DesiBarEx to use Face ID / Touch ID to unlock the app."
+        }
+      ]
     ]
   }
 }

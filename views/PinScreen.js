@@ -110,13 +110,8 @@ export default function PinScreen({
           ))}
         </View>
         <View style={styles.keypadRow}>
-          {biometricsAvailable && biometricsEnabled ? (
-            <TouchableOpacity style={styles.key} onPress={onTriggerBiometrics} activeOpacity={0.7}>
-              <Ionicons name="finger-print-outline" size={26} color="#fff" />
-            </TouchableOpacity>
-          ) : (
-            <View style={[styles.key, { opacity: 0, backgroundColor: 'transparent' }]} />
-          )}
+          {/* Spacer to keep the 0 key centred (biometric is now a dedicated button below) */}
+          <View style={[styles.key, { opacity: 0, backgroundColor: 'transparent', borderColor: 'transparent' }]} />
           <TouchableOpacity style={styles.key} onPress={() => handleKeyPress(0)} activeOpacity={0.7}>
             <Text style={styles.keyText}>0</Text>
           </TouchableOpacity>
@@ -124,6 +119,19 @@ export default function PinScreen({
             <Ionicons name="backspace-outline" size={24} color="#fff" />
           </TouchableOpacity>
         </View>
+
+        {/* Dedicated "Continue with Biometric" option */}
+        {biometricsAvailable && biometricsEnabled && (
+          <TouchableOpacity
+            style={styles.bioButton}
+            onPress={onTriggerBiometrics}
+            activeOpacity={0.85}
+            disabled={isVerifying}
+          >
+            <Ionicons name="finger-print" size={22} color="#F1791F" />
+            <Text style={styles.bioButtonText}>Continue with Biometric</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       {/* Verifying Loader Modal Overlay */}
@@ -232,6 +240,24 @@ const styles = StyleSheet.create({
   deleteKey: {
     backgroundColor: 'rgba(192, 57, 43, 0.2)',
     borderColor: 'rgba(192, 57, 43, 0.3)'
+  },
+  bioButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    marginTop: 22,
+    paddingVertical: 14,
+    borderRadius: 14,
+    backgroundColor: 'rgba(241, 121, 31, 0.12)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(241, 121, 31, 0.4)'
+  },
+  bioButtonText: {
+    fontSize: 14.5,
+    fontFamily: 'Sora_600SemiBold',
+    color: '#F1791F',
+    letterSpacing: 0.2
   },
   verifyingOverlay: {
     flex: 1,

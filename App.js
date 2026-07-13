@@ -157,17 +157,22 @@ export default function App() {
 
   const handleTriggerBiometrics = async () => {
     try {
+      // The stored owner PIN is the key biometric unlock uses. No PIN saved => nothing to unlock.
       const savedPin = await SecureStore.getItemAsync('owner_pin');
       if (!savedPin) return;
+
+      // Prompt the actual fingerprint / Face ID scan.
       const result = await LocalAuthentication.authenticateAsync({
         promptMessage: 'Unlock DesiBarEx',
-        fallbackLabel: 'Use PIN'
+        fallbackLabel: 'Use PIN',
+        cancelLabel: 'Use PIN'
       });
       if (result.success) {
         setOwnerPin(savedPin);
         setIsVerified(true);
         fetchEntries(savedPin);
       }
+      // If not successful (cancelled / not recognised) the PIN keypad stays available as fallback.
     } catch (err) {
       console.warn('Biometric authentication error:', err);
     }
@@ -377,11 +382,54 @@ export default function App() {
 
   const handleToggleBiometrics = async (value) => {
     try {
-      setBiometricsEnabled(value);
-      await SecureStore.setItemAsync('biometrics_enabled', value ? 'true' : 'false');
-      triggerCustomAlert('Settings Updated', `Biometric authentication has been turned ${value ? 'ON' : 'OFF'}.`);
+      if (value) {
+        // --- Turning biometrics ON ---
+        // 1. Make sure the device actually has usable biometric hardware + an enrolled fingerprint/face.
+        const hasHardware = await LocalAuthentication.hasHardwareAsync();
+        const isEnrolled = await LocalAuthentication.isEnrolledAsync();
+        if (!hasHardware || !isEnrolled) {
+          setBiometricsAvailable(false);
+          setBiometricsEnabled(false);
+          triggerCustomAlert(
+            'Biometrics Unavailable',
+            'No fingerprint or Face ID is set up on this device. Please enrol one in your phone settings first.'
+          );
+          return;
+        }
+        setBiometricsAvailable(true);
+
+        // 2. Ask for an ACTUAL biometric scan right now to confirm it works before enabling.
+        const result = await LocalAuthentication.authenticateAsync({
+          promptMessage: 'Confirm your biometric to enable quick unlock',
+          fallbackLabel: 'Use PIN',
+          cancelLabel: 'Cancel'
+        });
+        if (!result.success) {
+          // Cancelled / failed — leave the switch OFF.
+          setBiometricsEnabled(false);
+          triggerCustomAlert('Not Enabled', 'Biometric confirmation was cancelled. Biometric login is still OFF.');
+          return;
+        }
+
+        // 3. The owner PIN is the key biometric unlock will use — make sure it is stored.
+        const savedPin = (await SecureStore.getItemAsync('owner_pin')) || ownerPin;
+        if (savedPin) {
+          await SecureStore.setItemAsync('owner_pin', savedPin);
+        }
+
+        setBiometricsEnabled(true);
+        await SecureStore.setItemAsync('biometrics_enabled', 'true');
+        triggerCustomAlert('Biometric Enabled', 'You can now unlock DesiBarEx with your fingerprint or Face ID.');
+      } else {
+        // --- Turning biometrics OFF ---
+        setBiometricsEnabled(false);
+        await SecureStore.setItemAsync('biometrics_enabled', 'false');
+        triggerCustomAlert('Biometric Disabled', 'Biometric login has been turned off. You will unlock with your PIN.');
+      }
     } catch (err) {
       console.error('Toggle biometrics error:', err);
+      setBiometricsEnabled(false);
+      triggerCustomAlert('Error', 'Could not update the biometric setting. Please try again.');
     }
   };
 
