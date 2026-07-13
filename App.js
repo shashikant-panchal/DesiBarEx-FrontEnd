@@ -157,9 +157,15 @@ export default function App() {
 
   const handleTriggerBiometrics = async () => {
     try {
-      // The stored owner PIN is the key biometric unlock uses. No PIN saved => nothing to unlock.
+      // The stored owner PIN is the key biometric unlock uses.
       const savedPin = await SecureStore.getItemAsync('owner_pin');
-      if (!savedPin) return;
+      if (!savedPin) {
+        triggerCustomAlert(
+          'PIN Required',
+          'Please log in once with your PIN to enable biometric unlock.'
+        );
+        return;
+      }
 
       // Prompt the actual fingerprint / Face ID scan.
       const result = await LocalAuthentication.authenticateAsync({
@@ -352,7 +358,12 @@ export default function App() {
       setIsVerified(false);
       setOwnerPin('');
       setEntries([]);
-      await SecureStore.deleteItemAsync('owner_pin');
+      // Keep the stored PIN when biometrics is enabled — it is the key biometric unlock uses.
+      // Only wipe it if biometric login is OFF.
+      const bioEnabled = await SecureStore.getItemAsync('biometrics_enabled');
+      if (bioEnabled !== 'true') {
+        await SecureStore.deleteItemAsync('owner_pin');
+      }
     } catch (err) {
       console.error('Logout error:', err);
     }
