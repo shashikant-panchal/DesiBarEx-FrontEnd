@@ -72,6 +72,7 @@ export default function App() {
   });
 
   const [isVerified, setIsVerified] = useState(false);
+  const [ownerPin, setOwnerPin] = useState('');
   const [activeTab, setActiveTab] = useState('entry'); // 'entry', 'dash', 'report'
   const [biometricsAvailable, setBiometricsAvailable] = useState(false);
   const [biometricsEnabled, setBiometricsEnabled] = useState(false);
@@ -124,7 +125,6 @@ export default function App() {
   // Initial Load
   useEffect(() => {
     fetchCatalog();
-    fetchEntries();
     checkLaunchAuth();
   }, [fontsLoaded]);
 
@@ -140,14 +140,15 @@ export default function App() {
       const isBioEnabled = bioEnabled === 'true';
       setBiometricsEnabled(isBioEnabled);
 
-      const loggedIn = await SecureStore.getItemAsync('is_logged_in');
-      if (loggedIn === 'true') {
-        setIsVerified(true);
-        return;
-      }
-
-      if (isSupported && isBioEnabled) {
-        await handleTriggerBiometrics();
+      const savedPin = await SecureStore.getItemAsync('owner_pin');
+      if (savedPin) {
+        if (isSupported && isBioEnabled) {
+          await handleTriggerBiometrics();
+        } else {
+          setOwnerPin(savedPin);
+          setIsVerified(true);
+          fetchEntries(savedPin);
+        }
       }
     } catch (err) {
       console.warn('Auth check error:', err);
@@ -156,13 +157,16 @@ export default function App() {
 
   const handleTriggerBiometrics = async () => {
     try {
+      const savedPin = await SecureStore.getItemAsync('owner_pin');
+      if (!savedPin) return;
       const result = await LocalAuthentication.authenticateAsync({
         promptMessage: 'Unlock DesiBarEx',
         fallbackLabel: 'Use PIN'
       });
       if (result.success) {
+        setOwnerPin(savedPin);
         setIsVerified(true);
-        await SecureStore.setItemAsync('is_logged_in', 'true');
+        fetchEntries(savedPin);
       }
     } catch (err) {
       console.warn('Biometric authentication error:', err);
@@ -196,11 +200,13 @@ export default function App() {
     }
   };
 
-  // Fetch entries from Backend API
-  const fetchEntries = async () => {
+  // Fetch entries from Backend API for a specific owner
+  const fetchEntries = async (currentPin) => {
+    const pin = currentPin || ownerPin;
+    if (!pin) return;
     setLoading(true);
     try {
-      const res = await fetch(`${API_URL}/api/entries`);
+      const res = await fetch(`${API_URL}/api/entries?owner=${pin}`);
       const data = await res.json();
       setEntries(Array.isArray(data) ? data : []);
     } catch (err) {
@@ -214,7 +220,7 @@ export default function App() {
   const handleRefresh = async () => {
     setRefreshing(true);
     try {
-      await Promise.all([fetchCatalog(), fetchEntries()]);
+      await Promise.all([fetchCatalog(), fetchEntries(ownerPin)]);
     } catch (err) {
       console.error('Refresh error:', err);
     } finally {
@@ -303,15 +309,19 @@ export default function App() {
       if (res.ok) {
         const data = await res.json();
         if (data.success) {
+          setOwnerPin(enteredPin);
           setIsVerified(true);
-          await SecureStore.setItemAsync('is_logged_in', 'true');
+          await SecureStore.setItemAsync('owner_pin', enteredPin);
+          fetchEntries(enteredPin);
           return;
         }
       }
       // Fallback check
       if (enteredPin === '6353') {
+        setOwnerPin(enteredPin);
         setIsVerified(true);
-        await SecureStore.setItemAsync('is_logged_in', 'true');
+        await SecureStore.setItemAsync('owner_pin', enteredPin);
+        fetchEntries(enteredPin);
         return;
       }
       triggerCustomAlert('Authentication Failed', 'The PIN code entered is incorrect. Please try again.', [
@@ -320,8 +330,10 @@ export default function App() {
     } catch (err) {
       console.warn('API verification failed. Falling back to local offline check.', err);
       if (enteredPin === '6353') {
+        setOwnerPin(enteredPin);
         setIsVerified(true);
-        await SecureStore.setItemAsync('is_logged_in', 'true');
+        await SecureStore.setItemAsync('owner_pin', enteredPin);
+        fetchEntries(enteredPin);
       } else {
         triggerCustomAlert('Authentication Failed', 'The PIN code entered is incorrect. Please try again.', [
           { text: 'Okay', onPress: () => { dismissCustomAlert(); clearPin(); } }
@@ -333,7 +345,9 @@ export default function App() {
   const handleLogout = async () => {
     try {
       setIsVerified(false);
-      await SecureStore.setItemAsync('is_logged_in', 'false');
+      setOwnerPin('');
+      setEntries([]);
+      await SecureStore.deleteItemAsync('owner_pin');
     } catch (err) {
       console.error('Logout error:', err);
     }
@@ -404,7 +418,8 @@ export default function App() {
       sale: valSale,
       cb,
       rate: valRate,
-      amount
+      amount,
+      owner: ownerPin
     };
 
     setLoading(true);
@@ -507,7 +522,7 @@ export default function App() {
           onPress: async () => {
             setLoading(true);
             try {
-              const res = await fetch(`${API_URL}/api/entries`, {
+              const res = await fetch(`${API_URL}/api/entries?owner=${ownerPin}`, {
                 method: 'DELETE'
               });
               if (res.ok) {
